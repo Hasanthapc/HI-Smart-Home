@@ -1,0 +1,55 @@
+name: Build HI Smart Home (iOS IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios:
+    name: Build iOS IPA on macOS
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Detect Flutter folder & Build unsigned iOS IPA
+        run: |
+          if [ -f "flutter-app/pubspec.yaml" ]; then
+            APP_DIR="flutter-app"
+          else
+            APP_DIR="."
+          fi
+          echo "Using Flutter directory: $APP_DIR"
+          cd "$APP_DIR"
+
+          if [ -f "ios/Runner/Info.plist" ]; then
+            cp ios/Runner/Info.plist /tmp/Info.plist.bak
+          fi
+
+          flutter create --platforms=ios --org com.hielectronics --project-name hi_smart_home .
+
+          if [ -f "/tmp/Info.plist.bak" ]; then
+            cp /tmp/Info.plist.bak ios/Runner/Info.plist
+          fi
+
+          flutter pub get
+          flutter build ios --release --no-codesign
+
+          mkdir -p build/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -r "${GITHUB_WORKSPACE}/HI-Smart-Home-iOS.ipa" Payload
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HI-Smart-Home-iOS-IPA
+          path: HI-Smart-Home-iOS.ipa
