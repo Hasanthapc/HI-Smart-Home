@@ -20,25 +20,27 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Detect Flutter folder & Build unsigned iOS IPA
+      - name: Generate iOS Runner & Patch Info.plist cleanly
         run: |
           if [ -f "flutter-app/pubspec.yaml" ]; then
             APP_DIR="flutter-app"
           else
             APP_DIR="."
           fi
-          echo "Using Flutter directory: $APP_DIR"
           cd "$APP_DIR"
 
-          if [ -f "ios/Runner/Info.plist" ]; then
-            cp ios/Runner/Info.plist /tmp/Info.plist.bak
-          fi
-
+          rm -rf ios
           flutter create --platforms=ios --org com.hielectronics --project-name hi_smart_home .
 
-          if [ -f "/tmp/Info.plist.bak" ]; then
-            cp /tmp/Info.plist.bak ios/Runner/Info.plist
-          fi
+          PLIST="ios/Runner/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName HI Smart Home" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string HI Smart Home" "$PLIST"
+
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'HI Smart Home needs local network access to connect to your NodeMCU 8CH controller during WiFi setup.'" "$PLIST"
+
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSAppTransportSecurity:NSAllowsArbitraryLoads true" "$PLIST"
 
           flutter pub get
           flutter build ios --release --no-codesign
